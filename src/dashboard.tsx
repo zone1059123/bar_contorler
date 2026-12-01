@@ -11,8 +11,8 @@ export function Dashboard({state,go,dialog}:{state:State;go:(screen:Screen)=>voi
   const [days,setDays]=useState(7),[focus,setFocus]=useState<number|null>(null)
   const today=dateKey()
   const now=Date.now()
-  const {lead,buffer}=readSupply()
-  const alerts=state.items.map(i=>({i,d:demand(state.events,i.id,now,lead,buffer)})).filter(({d})=>d.urgent||(d.proposed??0)>0)
+  const {lead,buffer,minimum}=readSupply()
+  const alerts=state.items.map(i=>({i,d:demand(state.events,i.id,now,lead,buffer,minimum)})).filter(({d})=>d.low||d.checkFloor||d.urgent||(d.proposed??0)>0)
     .sort((a,b)=>Number(b.d.urgent)-Number(a.d.urgent)||(a.d.days??Infinity)-(b.d.days??Infinity))
   const totalInventory=state.items.reduce((a,i)=>{const s=stock(state.events,i.id);return a+(total(s['1F'])??0)+(total(s['3F'])??0)},0)
   const weekly=costReport(state,midnight(period('week').start),midnight(today)+DAY)
@@ -29,7 +29,7 @@ export function Dashboard({state,go,dialog}:{state:State;go:(screen:Screen)=>voi
     {label:'庫存品項',value:short(state.items.length),unit:'項',detail:'1F 與 3F 全館品項',icon:Package,tone:'mint',to:'inventory'},
     {label:'全館庫存',value:short(totalInventory,1),unit:'支',detail:'已盤點的等效瓶數',icon:Layers,tone:'cream',to:'inventory'},
     {label:'本週使用成本',value:money(weekly.use),unit:'',detail:weekly.missingUse?'部分品項待補':'依盤點與實際用量計算',icon:Wallet,tone:'mint',to:'costs'},
-    {label:'補貨提醒',value:short(alerts.length),unit:'項',detail:alerts.length?'依近期消耗推算':'目前無補貨提醒',icon:BellRing,tone:'peach',to:'orders'}
+    {label:'補貨提醒',value:short(alerts.length),unit:'項',detail:alerts.length?'低庫存與消耗預警':'目前無補貨提醒',icon:BellRing,tone:'peach',to:'orders'}
   ] as const
   return <>
     <section className="hero">
@@ -57,12 +57,12 @@ export function Dashboard({state,go,dialog}:{state:State;go:(screen:Screen)=>voi
       </section>
       <section className="panel alert-panel">
         <div className="section-head"><div><h2>叫貨提醒 <span className="badge amber">{alerts.length}</span></h2><p>依消耗速度與剩餘庫存排序</p></div><span className="alert-icon"><BellRing size={18}/></span></div>
-        {alerts.length?<div className="alert-list">{alerts.slice(0,3).map(({i,d})=><div className="alert-row" key={i.id}><span className={'alert-symbol '+(d.urgent?'peach':'cream')}><Wine size={18}/></span><div><strong>{i.name}</strong><small>{d.days!==null?'約可撐 '+short(d.days,1)+' 天':'剩 '+short(d.balance)+' 支'}</small></div><span className={'badge '+(d.urgent?'red':'amber')}>建議 {d.proposed} 支</span></div>)}</div>:<Empty title="目前沒有叫貨提醒">雙樓層盤點與到貨紀錄會用來推算建議。</Empty>}
+        {alerts.length?<div className="alert-list">{alerts.slice(0,3).map(({i,d})=><div className="alert-row" key={i.id}><span className={'alert-symbol '+(d.urgent?'peach':'cream')}><Wine size={18}/></span><div><strong>{i.name}</strong><small>{d.checkFloor?'已盤庫位偏低，請補盤':d.days!==null?'約可撐 '+short(d.days,1)+' 天':'剩 '+short(d.balance)+' 支'}</small></div><span className={'badge '+(d.urgent?'red':'amber')}>{d.checkFloor?'待補盤':d.proposed===0?'待到貨':`建議 ${d.proposed} 支`}</span></div>)}</div>:<Empty title="目前沒有叫貨提醒">雙樓層盤點與到貨紀錄會用來推算建議。</Empty>}
         <div className="alert-footer"><button className="text-button" onClick={()=>go('orders')}><ShoppingCart size={16}/>查看智慧叫貨 <ArrowRight size={15}/></button></div>
       </section>
     </div>
     <section className="panel overview-stock">
-      <div className="section-head"><div><h2>庫位概況</h2><p>各樓層已盤點的等效瓶數</p></div><button className="btn" onClick={()=>go('inventory')}>查看庫存</button></div>
+      <div className="section-head"><div><h2>庫位概況</h2><p>各樓層已盤點的等效瓶數</p></div><button className="btn" onClick={()=>go('inventory')}>查看全部庫存</button></div>
       <div className="location-grid">{(['1F','3F'] as const).map(f=>{
         const quantities=state.items.map(i=>total(stock(state.events,i.id)[f])).filter((x):x is number=>x!==null)
         return <div key={f}><span className="metric-icon mint"><Layers size={18}/></span><div><strong>{f} 庫位</strong><small className="block">已盤點 {quantities.length} 項</small></div><b>{short(quantities.reduce((a,b)=>a+b,0),2)} 支</b></div>

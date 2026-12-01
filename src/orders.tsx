@@ -9,17 +9,17 @@ import type {DialogState} from './workspace'
 import {readSupply,saveSupply} from './supply'
 
 export function Orders({state,save,onDialog}:{state:State;save:Save;onDialog:(d:DialogState)=>void}) {
-  const [{lead,buffer},setSupply]=useState(readSupply),[override,setOverride]=useState<Record<string,string>>({})
-  function setDays(field:'lead'|'buffer',value:string) {
-    const next={lead,buffer,[field]:Math.max(0,Math.min(60,Math.trunc(Number(value)||0)))}
+  const [{lead,buffer,minimum},setSupply]=useState(readSupply),[override,setOverride]=useState<Record<string,string>>({})
+  function setDays(field:'lead'|'buffer'|'minimum',value:string) {
+    const next={lead,buffer,minimum,[field]:Math.max(0,Math.min(60,Math.trunc(Number(value)||0)))}
     setSupply(next)
     saveSupply(next)
   }
   const [search,setSearch]=useState(''),[view,setView]=useState<'plan'|'history'>('plan'),[all,setAll]=useState(false)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[settings,setSettings]=useState(false),[cancel,setCancel]=useState('')
-  const rows=state.items.map(i=>({i,d:demand(state.events,i.id,Date.now(),lead,buffer)})).sort((a,b)=>Number(b.d.urgent)-Number(a.d.urgent)||(a.d.days??Infinity)-(b.d.days??Infinity))
+  const rows=state.items.map(i=>({i,d:demand(state.events,i.id,Date.now(),lead,buffer,minimum)})).sort((a,b)=>Number(b.d.urgent)-Number(a.d.urgent)||(a.d.days??Infinity)-(b.d.days??Infinity))
   const drafts=new Map(state.drafts.map(d=>[d.item,d.qty]))
-  const selected=rows.filter(({i,d})=>i.name.toLowerCase().includes(search.toLowerCase())&&(all||d.proposed===null||(d.proposed??0)>0||d.urgent||drafts.has(i.id)||Number(override[i.id])>0))
+  const selected=rows.filter(({i,d})=>i.name.toLowerCase().includes(search.toLowerCase())&&(all||d.low||d.checkFloor||(d.proposed??0)>0||d.urgent||drafts.has(i.id)||Number(override[i.id])>0))
   const qty=(id:string,proposed:number|null)=>Number(override[id]??drafts.get(id)??proposed??0)
   const plan=rows.map(({i,d})=>({i,d,qty:qty(i.id,d.proposed)})).filter(r=>r.qty>0)
   const orders=state.events.filter(e=>e.type==='order').sort((a,b)=>b.at-a.at)
@@ -41,18 +41,20 @@ export function Orders({state,save,onDialog}:{state:State;save:Save;onDialog:(d:
     {error&&<div className="notice danger">{error}</div>}
     <div className="panel">
       <div className="table-toolbar"><div className="segmented"><button className={view==='plan'?'active':''} onClick={()=>setView('plan')}>建議清單</button><button className={view==='history'?'active':''} onClick={()=>setView('history')}>叫貨紀錄</button></div><button className="btn" onClick={()=>setSettings(!settings)}><SlidersHorizontal size={16}/>補貨設定</button></div>
-      {settings&&<div className="settings"><div className="field-grid"><Field label="供應商到貨天數"><input type="number" min="0" max="60" value={lead} onChange={e=>setDays('lead',e.target.value)}/></Field><Field label="安全緩衝天數"><input type="number" min="0" max="60" value={buffer} onChange={e=>setDays('buffer',e.target.value)}/></Field></div><div className="hint">目標備貨 {lead+buffer} 天。建議量＝日均消耗 × 目標天數 − 現有庫存 − 未結案待到貨，無條件進位且最低為 0。</div></div>}
+      {settings&&<div className="settings"><div className="field-grid"><Field label="供應商到貨天數"><input type="number" min="0" max="60" value={lead} onChange={e=>setDays('lead',e.target.value)}/></Field><Field label="安全緩衝天數"><input type="number" min="0" max="60" value={buffer} onChange={e=>setDays('buffer',e.target.value)}/></Field><Field label="全館最低庫存（支）"><input type="number" min="0" max="60" value={minimum} onChange={e=>setDays('minimum',e.target.value)}/></Field></div><div className="hint">此裝置的補貨設定。目標備貨 {lead+buffer} 天。以消耗預估量與最低庫存兩者較高者為目標，再扣除現有與待到貨支數，缺額進位為整支。</div></div>}
       {view==='plan'?<>
         <div className="table-toolbar secondary"><SearchBox value={search} onChange={setSearch}/><label className="checkbox"><input type="checkbox" checked={all} onChange={e=>setAll(e.target.checked)}/>顯示全部品項</label><span className="muted">共 {plan.reduce((a,r)=>a+r.qty,0)} 支</span></div>
         {selected.length?<div className="orders-list">{selected.map(({i,d})=>{
-          const status=d.urgent?'即將用罄':d.proposed===null?'資料待補':(d.proposed??0)>0?'建議補貨':d.daily===0?'尚無消耗':'庫存充足'
-          const tone=d.urgent?'red':d.proposed===null?'neutral':(d.proposed??0)>0?'amber':'green'
+          const status=d.checkFloor?'待補盤':d.low?'低庫存':d.urgent?'即將用罄':d.proposed===null?'資料待補':(d.proposed??0)>0?'建議補貨':d.daily===0?'尚無消耗':'庫存充足'
+          const tone=d.low||d.urgent?'red':d.proposed===null?'neutral':(d.proposed??0)>0?'amber':'green'
           return <article className="order-row" key={i.id}><div><div className="order-title"><strong>{i.name}</strong><span className={'badge '+tone}>{status}</span>{drafts.has(i.id)&&<span className="badge green">已加入草稿</span>}</div>
             <div className="muted order-stats">現有 {short(d.balance)} 支 · 日均 {short(d.daily,3)} 支 · 預估每週 {short(d.weekly)} 支 · 待到貨 {d.pending} 支</div>
             <p>{d.last?'上次叫了 '+d.last.qty+' 支'+(d.last.balance!=null?'（當時剩 '+short(d.last.balance)+' 支）':'')+'。':''}
-            {d.proposed===null?(d.anomaly?'近期盤點出現庫存增加但缺少對應到貨或調撥。請確認紀錄後再評估。':'近七天需至少有一天雙樓層可用的盤點區間，才能估算消耗；可先手動填寫叫貨量。'):
-              '近 7 天已有 '+short(d.coverage,2)+' 天可比較的盤點資料，合計用了 '+short(d.used)+' 支。'}
-            {d.proposed!==null&&<>{d.days==null?' 近期尚無消耗，暫不估算可支撐天數。':' 依目前庫存約可撐 '+short(d.days)+' 天。'} 建議叫 <strong>{d.proposed} 支</strong>，目標備貨 {lead+buffer} 天。</>}</p>
+            {d.checkFloor?'目前只盤了一個樓層，已知庫存低於門檻，請先補盤另一層。':d.balance===null?'請先完成兩層盤點。':<>
+              {d.low&&<>全館剩 {short(d.balance)} 支，低於 {minimum} 支門檻。</>}
+              {d.anomaly?' 近期盤點有異常增加，請核對庫存紀錄。':d.daily===null?' 近期盤點天數不足。':<> 近七天日均使用 {short(d.daily,3)} 支。{d.days!==null&&<>約可撐 {short(d.days)} 天。</>}</>}
+              {d.proposed!==null&&<> 扣除待到貨後，{d.proposed>0?<strong>建議補 {d.proposed} 支。</strong>:'暫無需加訂。'}</>}
+            </>}</p>
           </div><div className="order-input"><Field label="本次預計叫貨"><input aria-label={i.name+' 本次預計叫貨'} type="number" min="0" max="1000000" step="1" value={override[i.id]??drafts.get(i.id)??d.proposed??0} onChange={e=>setOverride(v=>({...v,[i.id]:e.target.value}))}/></Field><small>{i.price===null?'瓶價待補':money(i.price)+' / 支'}</small>
           {drafts.has(i.id)&&<button type="button" className="text-button" disabled={busy} onClick={()=>void run('queueOrder',{item:i.id,qty:0},()=>setOverride(v=>({...v,[i.id]:'0'})))}>移除草稿</button>}
           </div></article>

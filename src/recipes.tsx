@@ -52,15 +52,15 @@ const strip=(s:string)=>s?.replace(/<[^>]*>/g,'')??''
 export function Recommend({state,save,onOrders}:{state:State;save:Save;onOrders:()=>void}) {
   const [q,setQ]=useState(''),[results,setResults]=useState<Result[]>([]),[source,setSource]=useState(''),[status,setStatus]=useState(''),[busy,setBusy]=useState(false)
   const [adding,setAdding]=useState(''),[addError,setAddError]=useState('')
-  const {lead,buffer}=readSupply()
-  const proposed=state.items.map(i=>({i,d:demand(state.events,i.id,Date.now(),lead,buffer)}))
+  const {lead,buffer,minimum}=readSupply()
+  const proposed=state.items.map(i=>({i,d:demand(state.events,i.id,Date.now(),lead,buffer,minimum)}))
     .filter(({d})=>(d.proposed??0)>0).sort((a,b)=>(a.d.days??Infinity)-(b.d.days??Infinity)).slice(0,4)
   const gaps=Object.entries(references).map(([key,example])=>({
     key,example,recipes:recipes.filter(r=>r.ingredients.some(([k])=>k===key)),stock:availability(state,key,'all')
   })).filter(g=>g.recipes.length&&g.stock.stateOf!=='enough'&&!proposed.some(({i})=>i.ingredient===g.key)).sort((a,b)=>b.recipes.length-a.recipes.length)
   const rows=[
     ...proposed.map(({i,d})=>({key:i.id,title:i.name,item:i.id,candidate:undefined,qty:d.proposed??1,
-      reason:'近七天日均消耗 '+short(d.daily,3)+' 支，現有 '+short(d.balance)+' 支，建議補 '+d.proposed+' 支。',tag:'近期消耗'})),
+      reason:d.low?'全館剩 '+short(d.balance)+' 支，低於 '+minimum+' 支門檻。':'近七天日均消耗 '+short(d.daily,3)+' 支，現有 '+short(d.balance)+' 支，建議補 '+d.proposed+' 支。',tag:d.low?'低庫存':'近期消耗'})),
     ...gaps.map(g=>{
       const i=g.stock.matched[0]
       return {key:g.key,title:i?.name??g.example,item:i?.id,candidate:i?undefined:{name:g.example,ingredient:g.key},qty:1,
