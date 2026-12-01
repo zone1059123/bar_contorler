@@ -73,7 +73,7 @@ export function usage(events, item, start, end) {
   }
 }
 
-export function demand(events, item, now = Date.now(), lead = 3, buffer = 5) {
+export function demand(events, item, now = Date.now(), lead = 3, buffer = 5, minimum = 2) {
   const s = stock(events,item,now)
   const balance = FLOORS.every(f=>s[f]) ? sum(FLOORS,f=>total(s[f])) : null
   const history = usage(events,item,now-7*DAY,now)
@@ -81,9 +81,17 @@ export function demand(events, item, now = Date.now(), lead = 3, buffer = 5) {
   const days = balance!==null && daily>0 ? round(balance/daily) : null
   const inbound = events.filter(e=>e.type==='order' && e.item===item && !e.closed && e.at<=now)
   const pending = sum(inbound,e=>e.qty-e.received)
-  const proposed = balance===null || daily===null ? null : Math.max(0,Math.ceil(round(daily*(lead+buffer)-balance-pending)))
+  const knownFloors = FLOORS.filter(f=>s[f])
+  const knownBalance = sum(knownFloors,f=>total(s[f]))
+  const low = balance!==null && balance<minimum
+  const checkFloor = knownFloors.length===1 && knownBalance<minimum
+  let proposed = null
+  if (balance!==null && (daily!==null || low)) {
+    const target = Math.max(minimum,(daily??0)*(lead+buffer))
+    proposed = Math.max(0,Math.ceil(round(target-balance-pending)))
+  }
   const last = ordered(events).findLast(e=>e.type==='order' && e.item===item && e.at<=now)
-  return {balance,...history,coverage:history.days,daily,days,pending,proposed,last,weekly:daily===null?null:round(daily*7),urgent:days!==null && days<=lead}
+  return {balance,low,checkFloor,...history,coverage:history.days,daily,days,pending,proposed,last,weekly:daily===null?null:round(daily*7),urgent:days!==null && days<=lead}
 }
 
 export function costReport(state,start,end,basis='usage',revenueType='beverage') {

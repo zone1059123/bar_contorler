@@ -65,3 +65,16 @@ input:not([type=checkbox]),select{background-color:#fff;border:1px solid #dce4d9
 .capacity-suggestions { display: grid; width: 100%; gap: 7px; }
 .capacity-option { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 12px; }
 .capacity-option a { color: #365947; font-size: .85rem; text-underline-offset: .18em; }
+
+.stock-name { background: transparent; border: 0; padding: 6px 0; text-align: left; color: var(--ink); font-weight: 700; }
+.stock-name:hover { text-decoration: underline; }
+.whole-control input { width: 100%; }
+.whole-control .quick { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.whole-control .quick button { min-height: 44px; }
+@media (max-width:600px) {
+  .stock-compact table { table-layout: fixed; }
+  .stock-compact th:first-child { width: 46%; }
+  .stock-compact td, .stock-compact th { white-space: normal; overflow-wrap: anywhere; }
+  .stock-compact td:not(:first-child), .stock-compact th:not(:first-child) { padding-inline: 3px; text-align: center; }
+  .count-row:has(.whole-control .quick) { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
+}
