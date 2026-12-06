@@ -12,9 +12,10 @@ export function Dashboard({state,go,dialog}:{state:State;go:(screen:Screen)=>voi
   const today=dateKey()
   const now=Date.now()
   const {lead,buffer,minimum}=readSupply()
-  const alerts=state.items.map(i=>({i,d:demand(state.events,i.id,now,lead,buffer,minimum)})).filter(({d})=>d.low||d.checkFloor||d.urgent||(d.proposed??0)>0)
+  const activeItems=state.items.filter(i=>i.deletedAt==null)
+  const alerts=activeItems.map(i=>({i,d:demand(state.events,i.id,now,lead,buffer,minimum)})).filter(({d})=>d.low||d.checkFloor||d.urgent||(d.proposed??0)>0)
     .sort((a,b)=>Number(b.d.urgent)-Number(a.d.urgent)||(a.d.days??Infinity)-(b.d.days??Infinity))
-  const totalInventory=state.items.reduce((a,i)=>{const s=stock(state.events,i.id);return a+(total(s['1F'])??0)+(total(s['3F'])??0)},0)
+  const totalInventory=activeItems.reduce((a,i)=>{const s=stock(state.events,i.id);return a+(total(s['1F'])??0)+(total(s['3F'])??0)},0)
   const weekly=costReport(state,midnight(period('week').start),midnight(today)+DAY)
   const chart=Array.from({length:days},(_,idx)=>{
     const key=shift(today,idx-days+1)
@@ -26,7 +27,7 @@ export function Dashboard({state,go,dialog}:{state:State;go:(screen:Screen)=>voi
   const chartMax=step*4
   const sample=chart.some(x=>x.purchases||x.use!==null)
   const metrics=[
-    {label:'庫存品項',value:short(state.items.length),unit:'項',detail:'1F 與 3F 全館品項',icon:Package,tone:'mint',to:'inventory'},
+    {label:'庫存品項',value:short(activeItems.length),unit:'項',detail:'1F 與 3F 全館品項',icon:Package,tone:'mint',to:'inventory'},
     {label:'全館庫存',value:short(totalInventory,1),unit:'支',detail:'已盤點的等效瓶數',icon:Layers,tone:'cream',to:'inventory'},
     {label:'本週使用成本',value:money(weekly.use),unit:'',detail:weekly.missingUse?'部分品項待補':'依盤點與實際用量計算',icon:Wallet,tone:'mint',to:'costs'},
     {label:'補貨提醒',value:short(alerts.length),unit:'項',detail:alerts.length?'低庫存與消耗預警':'目前無補貨提醒',icon:BellRing,tone:'peach',to:'orders'}
@@ -64,7 +65,7 @@ export function Dashboard({state,go,dialog}:{state:State;go:(screen:Screen)=>voi
     <section className="panel overview-stock">
       <div className="section-head"><div><h2>庫位概況</h2><p>各樓層已盤點的等效瓶數</p></div><button className="btn" onClick={()=>go('inventory')}>查看全部庫存</button></div>
       <div className="location-grid">{(['1F','3F'] as const).map(f=>{
-        const quantities=state.items.map(i=>total(stock(state.events,i.id)[f])).filter((x):x is number=>x!==null)
+        const quantities=activeItems.map(i=>total(stock(state.events,i.id)[f])).filter((x):x is number=>x!==null)
         return <div key={f}><span className="metric-icon mint"><Layers size={18}/></span><div><strong>{f} 庫位</strong><small className="block">已盤點 {quantities.length} 項</small></div><b>{short(quantities.reduce((a,b)=>a+b,0),2)} 支</b></div>
       })}</div>
     </section>

@@ -26,7 +26,7 @@ const pages=[
   {id:'settings',label:'系統設定',icon:SettingsIcon,group:'資料與酒單'}
 ] as const
 const actions:Record<string,string>={
-  count:'盤點',transfer:'調撥',receipt:'到貨驗收',item:'編輯品項',queueOrder:'更新叫貨草稿',order:'建立叫貨批次',closeOrder:'結案',
+  count:'盤點',transfer:'調撥',receipt:'到貨驗收',item:'編輯品項',deleteItem:'刪除品項',queueOrder:'更新叫貨草稿',order:'建立叫貨批次',closeOrder:'結案',
   sales:'登記營收',cogs:'登記核銷',calibration:'用量校準',import:'匯入盤點',importSales:'匯入營收',
   undo:'撤銷',reset:'清空正式庫存',restore:'還原正式庫存'
 }
@@ -162,6 +162,7 @@ function App() {
       <div className={'notice'+(failure?' danger':'')} role="status">{failure||'正在載入正式庫存…'}{failure&&<button className="btn" onClick={()=>void load()}>重試</button>}</div>}
   </main>
   const state=real.state
+  const activeState={...state,items:state.items.filter(i=>i.deletedAt==null)}
   return <div className="app">
     {open&&<button className="scrim" aria-label="關閉導覽" onClick={()=>setOpen(false)}/>}
     <aside className={'sidebar'+(open?' open':'')}>
@@ -185,8 +186,8 @@ function App() {
         {screen==='inventory'&&<Inventory state={state} onDialog={setDialog} onImport={()=>go('import')}/>}
         {screen==='orders'&&<Orders state={state} save={save} onDialog={setDialog}/>}
         {screen==='costs'&&<Costs state={state} onDialog={setDialog}/>}
-        {screen==='recipes'&&<Recipes state={state}/>}
-        {screen==='recommend'&&<Recommend state={state} save={save} onOrders={()=>go('orders')}/>}
+        {screen==='recipes'&&<Recipes state={activeState}/>}
+        {screen==='recommend'&&<Recommend state={activeState} save={save} onOrders={()=>go('orders')}/>}
         {screen==='settings'&&<Settings revision={real.revision} storage={access?.storage??'cloud'} password={access?.mode==='password'} onLogout={logout} save={save}/>}
         {screen==='import'&&<ImportScreen save={save} complete={m=>go(m==='sales'?'costs':'inventory')}/>}
       </main>
@@ -197,7 +198,7 @@ function App() {
         <button className={screen==='orders'||screen==='costs'?'active':''} onClick={()=>go(screen==='costs'?'costs':'orders')}><ShoppingCart size={22}/>叫貨與成本</button>
       </nav>
     </div>
-    {dialog&&(['sale','calibration','cogs'].includes(dialog.kind)?<CostDialog dialog={dialog} state={state} save={save} close={()=>setDialog(null)}/>:<InventoryDialog dialog={dialog} state={state} save={save} close={()=>setDialog(null)}/>)}
+    {dialog&&(['sale','calibration','cogs'].includes(dialog.kind)?<CostDialog dialog={dialog} state={activeState} save={save} close={()=>setDialog(null)}/>:<InventoryDialog dialog={dialog} state={activeState} save={save} close={()=>setDialog(null)}/>)}
     {undo&&<Modal title="撤銷上一筆操作" onClose={()=>setUndo(null)}><Form label="確認撤銷" onDone={()=>setUndo(null)} onSubmit={()=>save('undo',{},undo.revision)}><p>要撤銷最近一次「{actions[undo.kind]??undo.kind}」嗎？若其他裝置剛更新，請重新核對最新操作。</p></Form></Modal>}
     {toast&&<div className="toast" role="status"><CircleCheck size={20}/>{toast}</div>}
   </div>

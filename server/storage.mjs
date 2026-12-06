@@ -1,7 +1,7 @@
 export async function readState(db, operationId) {
   const read=[
     db.prepare('SELECT r.revision,u.kind FROM bar_revision r LEFT JOIN bar_undo u ON u.id=1 AND u.revision=r.revision WHERE r.id=1'),
-    db.prepare('SELECT id,name,category,price,ml,ingredient FROM items ORDER BY rowid'),
+    db.prepare('SELECT id,name,category,price,ml,ingredient,deletedAt FROM items ORDER BY rowid'),
     db.prepare('SELECT payload FROM inventory_events ORDER BY rowid'),
     db.prepare('SELECT date,beverage,overall,extra FROM sales ORDER BY date'),
     db.prepare('SELECT item_id AS item,qty FROM order_drafts ORDER BY rowid')
@@ -26,7 +26,7 @@ const changed = (before,after,key) => {
 const guard='AND (SELECT revision FROM bar_revision WHERE id=1)=?'
 const field = name => "json_extract(value,'$."+name+"')"
 const tables={
-  items:{name:'items',pk:'id',key:'id',cols:['id','name','category','price','ml','ingredient']},
+  items:{name:'items',pk:'id',key:'id',cols:['id','name','category','price','ml','ingredient','deletedAt']},
   events:{name:'inventory_events',pk:'id',key:'id',cols:['id','item_id','type','occurred_at','payload'],values:[field('id'),field('item'),field('type'),field('at'),'value']},
   sales:{name:'sales',pk:'date',key:'date',cols:['date','beverage','overall','extra']},
   drafts:{name:'order_drafts',pk:'item_id',key:'item',cols:['item_id','qty'],values:[field('item'),field('qty')]}

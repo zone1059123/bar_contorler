@@ -15,6 +15,7 @@ export function ItemEditor({item,save,close}:{item?:Item;save:Save;close:()=>voi
     name:item?.name??'',ml:item?.ml?.toString()??'',origin:item?.ml==null?'empty':'saved'
   }))
   const [lookup,setLookup]=useState<Lookup|null>(null)
+  const [confirmDelete,setConfirmDelete]=useState(false)
   const [attempt,setAttempt]=useState(0)
   const query=value.name.trim()
 
@@ -53,7 +54,7 @@ export function ItemEditor({item,save,close}:{item?:Item;save:Save;close:()=>voi
   }
 
   return <Modal title={item?'編輯品項':'新增品項'} onClose={close}>
-    <Form onDone={close} onSubmit={data=>save('item',{
+    <div hidden={confirmDelete}><Form onDone={close} onSubmit={data=>save('item',{
       id:item?.id,name:text(data,'name'),category:text(data,'category'),price:val(data,'price'),
       ml:val(data,'ml'),ingredient:text(data,'ingredient')||suggestIngredient(text(data,'name'))
     })}>
@@ -76,5 +77,12 @@ export function ItemEditor({item,save,close}:{item?:Item;save:Save;close:()=>voi
       </section>
       <Field label="酒譜材料對應"><select name="ingredient" defaultValue={item?.ingredient??''}><option value="">依名稱自動辨識</option>{Object.entries(INGREDIENTS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></Field>
     </Form>
+      {item&&<button type="button" className="btn delete-item" onClick={()=>setConfirmDelete(true)}>刪除品項</button>}
+    </div>
+    {confirmDelete&&item&&<Form label="確認刪除" onDone={close} onSubmit={()=>save('deleteItem',{item:item.id})}>
+      <strong>刪除「{item.name}」？</strong>
+      <p>此品項會從兩層庫存、快速盤點及叫貨草稿移除。歷史盤點與成本會保留。</p>
+      <button type="button" className="btn" onClick={()=>setConfirmDelete(false)}>取消刪除</button>
+    </Form>}
   </Modal>
 }

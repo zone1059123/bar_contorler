@@ -18,7 +18,7 @@ function slot(value) {
   return {whole:num(value?.whole,'未開瓶數',{max:1000000,integer:true}),open:num(value?.open,'開瓶比例',{max:1})}
 }
 const itemKey = v => v.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g,' ')
-const lookup = (s,id) => s.items.find(i=>i.id===id)??fail('找不到品項')
+const lookup = (s,id) => s.items.find(i=>i.id===id && i.deletedAt==null)??fail('找不到品項')
 function params(p) {
   const ingredient = p.ingredient || ''
   if (ingredient && !Object.hasOwn(INGREDIENTS,ingredient)) fail('材料分類不存在')
@@ -36,8 +36,8 @@ export function mutate(current, command, now=Date.now(), makeId=()=>crypto.rando
   const event = (type,item,fields,timestamp=at) => s.events.push({id:makeId(),type,item,at:timestamp,...fields})
   const upsert = (p,id) => {
     const values=params(p)
-    const existing=id ? lookup(s,id) : s.items.find(i=>itemKey(i.name)===itemKey(values.name))
-    if (s.items.some(i=>i.id!==existing?.id && itemKey(i.name)===itemKey(values.name))) fail('已有同名品項')
+    const existing=id ? lookup(s,id) : s.items.find(i=>i.deletedAt==null && itemKey(i.name)===itemKey(values.name))
+    if (s.items.some(i=>i.deletedAt==null && i.id!==existing?.id && itemKey(i.name)===itemKey(values.name))) fail('已有同名品項')
     if (existing) Object.assign(existing,values)
     else s.items.push({id:makeId(),...values})
     return existing??s.items.at(-1)
@@ -96,8 +96,17 @@ export function mutate(current, command, now=Date.now(), makeId=()=>crypto.rando
     return rows
   }
   switch(kind) {
+    case 'deleteItem': {
+      const item=lookup(s,body.item)
+      if (s.events.some(e=>e.item===item.id && e.type==='order' && !e.closed))
+        fail('此品項尚有待到貨訂單，請先到「智慧叫貨 → 叫貨紀錄」完成驗收或結案。')
+      if (s.events.some(e=>e.item===item.id)) item.deletedAt=at
+      else s.items=s.items.filter(i=>i.id!==item.id)
+      s.drafts=s.drafts.filter(d=>d.item!==item.id)
+      break
+    }
     case 'item': {
-      if (!body.id && s.items.some(i=>itemKey(i.name)===itemKey(body.name||''))) fail('已有同名品項，請從品項清單編輯')
+      if (!body.id && s.items.some(i=>i.deletedAt==null && itemKey(i.name)===itemKey(body.name||''))) fail('已有同名品項，請從品項清單編輯')
       upsert(body,body.id)
       break
     }
@@ -129,7 +138,7 @@ export function mutate(current, command, now=Date.now(), makeId=()=>crypto.rando
       if (body.item) i=lookup(s,body.item)
       else if (candidate&&q>0) {
         const name=str(candidate.name,'建議品項名稱')
-        i=s.items.find(x=>itemKey(x.name)===itemKey(name))??upsert({name,ingredient:candidate.ingredient,category:'待採購',price:null,ml:null})
+        i=s.items.find(x=>x.deletedAt==null && itemKey(x.name)===itemKey(name))??upsert({name,ingredient:candidate.ingredient,category:'待採購',price:null,ml:null})
       } else fail('找不到品項')
       const row=s.drafts.find(x=>x.item===i.id)
       if (q===0) s.drafts=s.drafts.filter(x=>x.item!==i.id)
@@ -179,7 +188,7 @@ export function mutate(current, command, now=Date.now(), makeId=()=>crypto.rando
       const rows=batch(body.rows)
       const time=body.baseline?countedAt(body.baseline):null
       for (const row of [...rows].sort((a,b)=>String(a.date).localeCompare(String(b.date)))) {
-        const existing=s.items.find(i=>itemKey(i.name)===itemKey(row.name))
+        const existing=s.items.find(i=>i.deletedAt==null && itemKey(i.name)===itemKey(row.name))
         const i=upsert({...row,price:row.price??existing?.price??null,ml:row.ml??existing?.ml??null,
           ingredient:row.ingredient||existing?.ingredient||'',category:row.category||existing?.category||''})
         const currentKey=date(row.date)
