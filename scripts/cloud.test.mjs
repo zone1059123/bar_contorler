@@ -88,6 +88,17 @@ test('Worker and local Cloudflare D1', async t=>{
     cookie=await signIn()
   })
 
+  await t.test('opens an existing inventory when the item deletion migration is pending',async()=>{
+    await post('item',{...product,name:'舊版庫存'})
+    const before=await read()
+    await DB.prepare('ALTER TABLE items DROP COLUMN deletedAt').run()
+    const responses=await Promise.all([read(),read()])
+    for(const data of responses) assert.deepEqual(data,before)
+    const migration=await DB.prepare("SELECT COUNT(*) AS n FROM d1_migrations WHERE name='0003_item_deletion.sql'").first()
+    assert.equal(migration.n,1)
+    await post('deleteItem',{item:before.state.items[0].id})
+  })
+
   await t.test('supports floor baselines, backfill, anomaly confirmation, and revision-safe undo',async()=>{
     const {state}=await post('import',{baseline:'2026-01-03T03:30',rows:[{
       ...product,date:'2026-01-03',previous:{},receiptQty:null,

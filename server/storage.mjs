@@ -1,4 +1,26 @@
 export async function readState(db, operationId) {
+  try {
+    return await readSnapshot(db,operationId)
+  } catch (error) {
+    if (!/no such column: deletedAt\b/i.test(error.message)) throw error
+  }
+
+  // Workers Builds can publish the Worker before Wrangler applies migration 0003.
+  // Apply and record the same additive migration in one D1 transaction.
+  try {
+    await db.batch([
+      db.prepare('CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)'),
+      db.prepare('ALTER TABLE items ADD COLUMN deletedAt INTEGER'),
+      db.prepare("INSERT OR IGNORE INTO d1_migrations (name) VALUES ('0003_item_deletion.sql')")
+    ])
+  } catch (error) {
+    // Another request or the deployment may already have completed the migration.
+    if (!/duplicate column name: deletedAt\b/i.test(error.message)) throw error
+  }
+  return readSnapshot(db,operationId)
+}
+
+async function readSnapshot(db, operationId) {
   const read=[
     db.prepare('SELECT r.revision,u.kind FROM bar_revision r LEFT JOIN bar_undo u ON u.id=1 AND u.revision=r.revision WHERE r.id=1'),
     db.prepare('SELECT id,name,category,price,ml,ingredient,deletedAt FROM items ORDER BY rowid'),
