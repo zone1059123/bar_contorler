@@ -47,14 +47,15 @@ export function validateBackup(value) {
   const itemIds=new Set(), names=new Set()
   const items=value.items.map((i,index)=>{
     const name=typeof i?.name==='string'?i.name.normalize('NFKC').toLowerCase().replace(/\s+/g,' '):null
-    if (!record(i) || !text(i.id,120) || itemIds.has(i.id) || !text(i.name,120) || names.has(name)
+    if (!record(i) || !text(i.id,120) || itemIds.has(i.id) || !text(i.name,120) || (i.deletedAt==null && names.has(name)) || (i.deletedAt!=null && !integer(i.deletedAt,0,8.64e15))
       || !text(i.category,80) || !optional(i.price,1e9)
       || !(i.ml===null || number(i.ml,100000) && i.ml>=1)
       || !(i.ingredient===''||Object.hasOwn(INGREDIENTS,i.ingredient))) invalid('品項第 '+(index+1)+' 筆。')
     itemIds.add(i.id)
-    names.add(name)
-    return copy(i,['id','name','category','price','ml','ingredient'])
+    if(i.deletedAt==null) names.add(name)
+    return copy(i,['id','name','category','price','ml','ingredient','deletedAt'])
   })
+  const deleted=new Set(items.filter(i=>i.deletedAt!=null).map(i=>i.id))
   const eventIds=new Set()
   const events=value.events.map((e,index)=>{
     const check=() => invalid('庫存或成本紀錄第 '+(index+1)+' 筆。')
@@ -73,7 +74,7 @@ export function validateBackup(value) {
           || (e.imported!==undefined&&typeof e.imported!=='boolean')) check()
         return {...base,...copy(e,['floor','qty','price','orderId','imported'])}
       case 'order':
-        if (!qty(e.qty)||!integer(e.received,0,e.qty)||typeof e.closed!=='boolean'||
+        if ((deleted.has(e.item)&&!e.closed)||!qty(e.qty)||!integer(e.received,0,e.qty)||typeof e.closed!=='boolean'||
           (e.received===e.qty&&!e.closed)||!optional(e.balance,Number.MAX_SAFE_INTEGER)||!optional(e.price,1e9)||!text(e.batch,120)) check()
         return {...base,...copy(e,['qty','received','closed','balance','batch','price'])}
       case 'calibration':
@@ -103,7 +104,7 @@ export function validateBackup(value) {
   })
   const queued=new Set()
   const drafts=value.drafts.map((d,index)=>{
-    if (!record(d)||!itemIds.has(d.item)||queued.has(d.item)||!qty(d.qty)) invalid('叫貨草稿第 '+(index+1)+' 筆。')
+    if (!record(d)||!itemIds.has(d.item)||deleted.has(d.item)||queued.has(d.item)||!qty(d.qty)) invalid('叫貨草稿第 '+(index+1)+' 筆。')
     queued.add(d.item)
     return copy(d,['item','qty'])
   })

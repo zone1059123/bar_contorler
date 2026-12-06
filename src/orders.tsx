@@ -17,7 +17,7 @@ export function Orders({state,save,onDialog}:{state:State;save:Save;onDialog:(d:
   }
   const [search,setSearch]=useState(''),[view,setView]=useState<'plan'|'history'>('plan'),[all,setAll]=useState(false)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[settings,setSettings]=useState(false),[cancel,setCancel]=useState('')
-  const rows=state.items.map(i=>({i,d:demand(state.events,i.id,Date.now(),lead,buffer,minimum)})).sort((a,b)=>Number(b.d.urgent)-Number(a.d.urgent)||(a.d.days??Infinity)-(b.d.days??Infinity))
+  const rows=state.items.filter(i=>i.deletedAt==null).map(i=>({i,d:demand(state.events,i.id,Date.now(),lead,buffer,minimum)})).sort((a,b)=>Number(b.d.urgent)-Number(a.d.urgent)||(a.d.days??Infinity)-(b.d.days??Infinity))
   const drafts=new Map(state.drafts.map(d=>[d.item,d.qty]))
   const selected=rows.filter(({i,d})=>i.name.toLowerCase().includes(search.toLowerCase())&&(all||d.low||d.checkFloor||(d.proposed??0)>0||d.urgent||drafts.has(i.id)||Number(override[i.id])>0))
   const qty=(id:string,proposed:number|null)=>Number(override[id]??drafts.get(id)??proposed??0)

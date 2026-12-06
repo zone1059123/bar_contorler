@@ -125,6 +125,30 @@ test('Worker and local Cloudflare D1', async t=>{
     await post('cogs',{item,date:'2026-01-03',amount:1900})
   })
 
+  await t.test('deletes inventory items, preserves history and restores drafts on undo',async()=>{
+    const initial=(await read()).state
+    const item=initial.items[0].id
+    await post('deleteItem',{item},400)
+    await post('closeOrder',{id:initial.events.find(e=>e.type==='order').id})
+    const before=(await read()).state
+    await post('deleteItem',{item})
+    const deleted=(await read()).state
+    assert.ok(deleted.items.find(i=>i.id===item).deletedAt)
+    assert.deepEqual(deleted.events,before.events)
+    assert.equal(deleted.drafts.some(d=>d.item===item),false)
+    await post('queueOrder',{item,qty:1},400)
+    await post('undo',{})
+    assert.deepEqual((await read()).state,before)
+    await post('deleteItem',{item})
+    await post('item',product)
+    const replacement=(await read()).state.items.find(i=>i.deletedAt==null)
+    assert.notEqual(replacement.id,item)
+    const backup=await read('/api/backup')
+    await post('restore',{confirm:confirmRestore,backup})
+    await post('deleteItem',{item:replacement.id})
+    assert.equal((await read()).state.items.some(i=>i.id===replacement.id),false)
+  })
+
   await t.test('round-trips JSON and restoration Excel; invalid or stale changes leave data intact',async()=>{
     const original=await read('/api/backup')
     const {outputFiles}=await build({

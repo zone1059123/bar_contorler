@@ -78,3 +78,4 @@ input:not([type=checkbox]),select{background-color:#fff;border:1px solid #dce4d9
   .stock-compact td:not(:first-child), .stock-compact th:not(:first-child) { padding-inline: 3px; text-align: center; }
   .count-row:has(.whole-control .quick) { grid-template-columns: minmax(0,1.5fr) minmax(0,1fr); }
 }
+.delete-item { color: #942d29; margin-top: 12px; min-height: 44px; }

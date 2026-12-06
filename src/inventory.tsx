@@ -15,8 +15,9 @@ export function Inventory({state,onDialog,onImport}:{state:State;onDialog:(d:Dia
   const [category,setCategory]=useState('')
   const [history,setHistory]=useState(false)
   const [details,setDetails]=useState(false)
-  const categories=[...new Set(state.items.map(i=>i.category))].sort()
-  const items=state.items.filter(i=>(!category||i.category===category)&&(i.name+' '+i.category).toLowerCase().includes(search.toLowerCase()))
+  const activeItems=state.items.filter(i=>i.deletedAt==null)
+  const categories=[...new Set(activeItems.map(i=>i.category))].sort()
+  const items=activeItems.filter(i=>(!category||i.category===category)&&(i.name+' '+i.category).toLowerCase().includes(search.toLowerCase()))
   const shown=floor==='all'?floors:[floor]
   function exportReport(format:'xlsx'|'csv') {
     const rows=items.map(i=>{
@@ -36,8 +37,8 @@ export function Inventory({state,onDialog,onImport}:{state:State;onDialog:(d:Dia
       <div className="table-toolbar">
         <div className="segmented" aria-label="樓層">{(['all',...floors] as const).map(f=><button className={floor===f&&!history?'active':''} key={f} onClick={()=>{setFloor(f);setHistory(false);if(f==='all'){setSearch('');setCategory('')}}}>{f==='all'?'全部庫存':floorLabel(f)}</button>)}
           <button className={history?'active':''} onClick={()=>setHistory(true)}><History size={15}/>紀錄</button></div>
-        <div className="actions"><button className="btn" disabled={!state.items.length} onClick={()=>onDialog({kind:'receipt',floor:floor==='all'?'1F':floor})}><PackagePlus size={16}/>到貨</button>
-        <button className="btn" disabled={!state.items.length} onClick={()=>onDialog({kind:'transfer',floor:floor==='all'?'1F':floor})}><ArrowLeftRight size={16}/>調撥</button>
+        <div className="actions"><button className="btn" disabled={!activeItems.length} onClick={()=>onDialog({kind:'receipt',floor:floor==='all'?'1F':floor})}><PackagePlus size={16}/>到貨</button>
+        <button className="btn" disabled={!activeItems.length} onClick={()=>onDialog({kind:'transfer',floor:floor==='all'?'1F':floor})}><ArrowLeftRight size={16}/>調撥</button>
         <button className="btn" onClick={()=>onDialog({kind:'item'})}><Plus size={16}/>新增品項</button></div>
       </div>
       {!history&&<div className="table-toolbar secondary"><SearchBox value={search} onChange={setSearch}/><select value={category} onChange={e=>setCategory(e.target.value)} aria-label="分類"><option value="">所有分類</option>{categories.map(c=><option key={c}>{c}</option>)}</select><small>{items.length} 個品項</small><label className="checkbox"><input type="checkbox" checked={details} onChange={e=>setDetails(e.target.checked)}/>顯示明細</label></div>}
@@ -48,7 +49,7 @@ export function Inventory({state,onDialog,onImport}:{state:State;onDialog:(d:Dia
           {shown.map(f=><td key={f}>{s[f]?<><strong>{short(total(s[f]),6)}</strong>{details&&<small className="block">{s[f].whole} 整瓶 · {short(s[f].open*100,4)}% 開瓶</small>}</>:<span className="muted">待盤點</span>}</td>)}
           {floor==='all'&&<td><strong>{s['1F']&&s['3F']?short(total(s['1F'])!+total(s['3F'])!,6):'—'}</strong></td>}
           {details&&<td><div className="row-actions"><button className="icon-button" title="盤點" aria-label={i.name+' 盤點'} onClick={()=>onDialog({kind:'count',item:i.id,floor:floor==='all'?'1F':floor})}><ClipboardList size={17}/></button><button className="icon-button" title="編輯品項" aria-label={i.name+' 編輯'} onClick={()=>onDialog({kind:'item',item:i.id})}><Edit3 size={16}/></button></div></td>}</tr>
-      })}</tbody></table></div>:<Empty title={state.items.length?'沒有符合的品項':'庫存清單是空的'}>{state.items.length?'試試其他關鍵字或分類。':'匯入 Excel 或手動新增品項即可開始。'}</Empty>}
+      })}</tbody></table></div>:<Empty title={activeItems.length?'沒有符合的品項':'庫存清單是空的'}>{activeItems.length?'試試其他關鍵字或分類。':'匯入 Excel 或手動新增品項即可開始。'}</Empty>}
     </div>
   </>
 }
@@ -137,6 +138,7 @@ export function InventoryDialog({dialog,state,save,close}:{dialog:DialogState;st
   const [floor,setFloor]=useState<Floor>(dialog.floor??'1F')
   if(dialog.kind==='count')return <CountDialog dialog={dialog} state={state} save={save} close={close}/>
   const i=state.items.find(x=>x.id===id)
+  if(dialog.kind==='item' && dialog.item && !i)return <Modal title="品項已刪除" onClose={close}><p>其他裝置已刪除此品項。</p></Modal>
   if(dialog.kind==='item')return <ItemEditor item={i} save={save} close={close}/>
   if(dialog.kind==='transfer') {
     const s=i?stock(state.events,i.id):null

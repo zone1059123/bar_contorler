@@ -99,7 +99,7 @@ export function costReport(state,start,end,basis='usage',revenueType='beverage')
   const dayInRange = row => midnight(row.date)>=start && midnight(row.date)<end
   const revenueRows = state.sales.filter(r=>dayInRange(r) && r[revenueType]!==null)
   const revenue = revenueRows.length ? sum(revenueRows,r=>r[revenueType]) : null
-  const rows = state.items.map(item=>{
+  const rows = state.items.filter(item=>item.deletedAt==null || item.deletedAt>=start).map(item=>{
     const relevant = state.events.filter(e=>e.item===item.id && inRange(e))
     const h = usage(state.events,item.id,start,end)
     const receiving = sum(relevant.filter(e=>e.type==='receipt'),e=>e.qty*e.price)
